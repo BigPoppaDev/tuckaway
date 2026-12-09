@@ -1,0 +1,304 @@
+<?php
+/**
+ * Front-end hiding.
+ *
+ * Three layers, so it holds up across themes:
+ * 1. Block themes: the matching core blocks are not rendered.
+ * 2. Classic themes: the title and featured image are removed from the output.
+ * 3. A small CSS fallback, limited to the page being viewed, for leftovers
+ *    such as an empty heading or a theme's author and date line.
+ *
+ * @package Tuckaway
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Applies the per-post choices on the front end.
+ */
+class Tuckaway_Frontend {
+
+	/**
+	 * ID of the post being viewed, or 0 when nothing should be hidden.
+	 *
+	 * @var int
+	 */
+	private $post_id = 0;
+
+	/**
+	 * Parts hidden for the post being viewed.
+	 *
+	 * @var array<string,bool>
+	 */
+	private $flags = array(
+		'title' => false,
+		'image' => false,
+		'meta'  => false,
+	);
+
+	/**
+	 * True once the document head has been printed.
+	 *
+	 * The featured image is left alone until then, so SEO plugins can still
+	 * read it for social sharing tags.
+	 *
+	 * @var bool
+	 */
+	private $head_done = false;
+
+	/**
+	 * Registers hooks.
+	 */
+	public function hooks() {
+		add_action( 'wp', array( $this, 'setup' ) );
+	}
+
+	/**
+	 * Works out what to hide once the main query is known.
+	 */
+	public function setup() {
+		if ( is_admin() || is_feed() || is_embed() || ! is_singular() ) {
+			return;
+		}
+
+		$post_id = (int) get_queried_object_id();
+		if ( ! $post_id || ! in_array( get_post_type( $post_id ), tuckaway_post_types(), true ) ) {
+			return;
+		}
+
+		$flags = tuckaway_get_flags( $post_id );
+		if ( ! in_array( true, $flags, true ) ) {
+			return;
+		}
+
+		$this->post_id = $post_id;
+		$this->flags   = $flags;
+
+		add_filter( 'body_class', array( $this, 'body_class' ) );
+		add_action( 'wp_enqueue_scripts', array( $this, 'styles' ), 20 );
+		add_filter( 'render_block', array( $this, 'render_block' ), 10, 3 );
+		add_action( 'wp_head', array( $this, 'mark_head_done' ), PHP_INT_MAX );
+
+		if ( $flags['title'] ) {
+			add_filter( 'the_title', array( $this, 'the_title' ), 10, 2 );
+		}
+
+		if ( $flags['image'] ) {
+			add_filter( 'has_post_thumbnail', array( $this, 'has_post_thumbnail' ), 10, 2 );
+			add_filter( 'post_thumbnail_html', array( $this, 'post_thumbnail_html' ), 10, 2 );
+		}
+	}
+
+	/**
+	 * Notes that the head is finished.
+	 */
+	public function mark_head_done() {
+		$this->head_done = true;
+	}
+
+	/**
+	 * Adds a body class for each hidden part.
+	 *
+	 * @param string[] $classes Body classes.
+	 * @return string[]
+	 */
+	public function body_class( $classes ) {
+		foreach ( $this->flags as $part => $hidden ) {
+			if ( $hidden ) {
+				$classes[] = 'tuckaway-hide-' . $part;
+			}
+		}
+		return $classes;
+	}
+
+	/**
+	 * Empties the main title in classic themes.
+	 *
+	 * Limited to the main loop, so menus, widgets, breadcrumbs and the
+	 * browser tab title keep the real title.
+	 *
+	 * @param string $title   Post title.
+	 * @param int    $post_id Post ID.
+	 * @return string
+	 */
+	public function the_title( $title, $post_id = 0 ) {
+		if ( (int) $post_id === $this->post_id && in_the_loop() && is_main_query() ) {
+			return '';
+		}
+		return $title;
+	}
+
+	/**
+	 * Reports no featured image for the post being viewed, so themes skip
+	 * their image wrapper as well.
+	 *
+	 * @param bool             $has_thumbnail Whether the post has a featured image.
+	 * @param int|WP_Post|null $post          Post ID or object.
+	 * @return bool
+	 */
+	public function has_post_thumbnail( $has_thumbnail, $post = null ) {
+		if ( ! $this->head_done ) {
+			return $has_thumbnail;
+		}
+
+		$post = get_post( $post );
+		if ( $post && (int) $post->ID === $this->post_id ) {
+			return false;
+		}
+		return $has_thumbnail;
+	}
+
+	/**
+	 * Removes the featured image markup for the post being viewed.
+	 *
+	 * @param string $html    Image markup.
+	 * @param int    $post_id Post ID.
+	 * @return string
+	 */
+	public function post_thumbnail_html( $html, $post_id = 0 ) {
+		if ( $this->head_done && (int) $post_id === $this->post_id ) {
+			return '';
+		}
+		return $html;
+	}
+
+	/**
+	 * Skips the matching core blocks in block themes.
+	 *
+	 * @param string        $content  Block output.
+	 * @param array         $block    Parsed block.
+	 * @param WP_Block|null $instance Block instance.
+	 * @return string
+	 */
+	public function render_block( $content, $block, $instance = null ) {
+		if ( empty( $block['blockName'] ) || ! $instance instanceof WP_Block ) {
+			return $content;
+		}
+
+		$map = array(
+			'core/post-title'          => 'title',
+			'core/post-featured-image' => 'image',
+			'core/post-date'           => 'meta',
+			'core/post-author'         => 'meta',
+			'core/post-author-name'    => 'meta',
+		);
+
+		$name = $block['blockName'];
+		if ( ! isset( $map[ $name ] ) || empty( $this->flags[ $map[ $name ] ] ) ) {
+			return $content;
+		}
+
+		$context_id = isset( $instance->context['postId'] ) ? (int) $instance->context['postId'] : 0;
+		if ( $context_id !== $this->post_id ) {
+			return $content;
+		}
+
+		return '';
+	}
+
+	/**
+	 * Prints the CSS fallback.
+	 */
+	public function styles() {
+		$css = $this->css();
+		if ( '' === $css ) {
+			return;
+		}
+
+		wp_register_style( 'tuckaway', false, array(), TUCKAWAY_VERSION );
+		wp_enqueue_style( 'tuckaway' );
+		wp_add_inline_style( 'tuckaway', $css );
+	}
+
+	/**
+	 * Builds the CSS fallback for the post being viewed.
+	 *
+	 * @return string
+	 */
+	private function css() {
+		$id    = $this->post_id;
+		$extra = tuckaway_extra_selectors();
+		$rules = array();
+
+		if ( $this->flags['title'] ) {
+			$selectors = array(
+				'h1.entry-title',
+				'h1.page-title',
+				'h1.post-title',
+				'h1.wp-block-post-title',
+				'.page-header-title',
+			);
+			$rules[]   = $this->rule( 'title', $selectors, $extra['title'] );
+		}
+
+		if ( $this->flags['image'] ) {
+			$selectors = array(
+				'.post-' . $id . ' > .post-thumbnail:empty',
+				'.post-' . $id . ' .entry-header .post-thumbnail:empty',
+				'.post-' . $id . ' .featured-image:empty',
+			);
+			$rules[]   = $this->rule( 'image', $selectors, $extra['image'] );
+		}
+
+		if ( $this->flags['meta'] ) {
+			$pieces    = array(
+				'.entry-header .entry-meta',
+				'.entry-meta .posted-on',
+				'.entry-meta .byline',
+				'.entry-footer .posted-on',
+				'.entry-footer .byline',
+				'.post-meta',
+				'.posted-on',
+				'.byline',
+				'.entry-byline',
+			);
+			$selectors = array();
+			foreach ( $pieces as $piece ) {
+				$selectors[] = '.post-' . $id . ' ' . $piece;
+				$selectors[] = '#post-' . $id . ' ' . $piece;
+			}
+			$rules[] = $this->rule( 'meta', $selectors, $extra['meta'] );
+		}
+
+		return implode( "\n", array_filter( $rules ) );
+	}
+
+	/**
+	 * Builds one CSS rule, scoped to this page by its body class.
+	 *
+	 * @param string   $part      Part name.
+	 * @param string[] $selectors Built-in selectors.
+	 * @param string   $extra     Extra selectors from the Tools screen.
+	 * @return string
+	 */
+	private function rule( $part, $selectors, $extra ) {
+		/**
+		 * Filters the CSS selectors hidden for a part.
+		 *
+		 * @param string[] $selectors Selectors, without the body class.
+		 * @param string   $part      title, image or meta.
+		 * @param int      $post_id   Post being viewed.
+		 */
+		$selectors = (array) apply_filters( 'tuckaway_selectors', $selectors, $part, $this->post_id );
+
+		if ( '' !== $extra ) {
+			$selectors = array_merge( $selectors, array_map( 'trim', explode( ',', $extra ) ) );
+		}
+
+		$scoped = array();
+		foreach ( $selectors as $selector ) {
+			$selector = tuckaway_sanitize_selectors( $selector );
+			if ( '' !== $selector ) {
+				$scoped[] = 'body.tuckaway-hide-' . $part . ' ' . $selector;
+			}
+		}
+
+		if ( ! $scoped ) {
+			return '';
+		}
+
+		return implode( ',', $scoped ) . '{display:none!important}';
+	}
+}
