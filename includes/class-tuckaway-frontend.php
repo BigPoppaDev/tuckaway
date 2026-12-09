@@ -177,16 +177,8 @@ class Tuckaway_Frontend {
 			return $content;
 		}
 
-		$map = array(
-			'core/post-title'          => 'title',
-			'core/post-featured-image' => 'image',
-			'core/post-date'           => 'meta',
-			'core/post-author'         => 'meta',
-			'core/post-author-name'    => 'meta',
-		);
-
-		$name = $block['blockName'];
-		if ( ! isset( $map[ $name ] ) || empty( $this->flags[ $map[ $name ] ] ) ) {
+		// Blocks inside a comment belong to the comment, not the post.
+		if ( isset( $instance->context['commentId'] ) ) {
 			return $content;
 		}
 
@@ -195,7 +187,119 @@ class Tuckaway_Frontend {
 			return $content;
 		}
 
+		$name = $block['blockName'];
+
+		if ( 'core/group' === $name ) {
+			return $this->flags['meta'] ? $this->tidy_group( $content, $block ) : $content;
+		}
+
+		$map = $this->block_map();
+		if ( ! isset( $map[ $name ] ) || empty( $this->flags[ $map[ $name ] ] ) ) {
+			return $content;
+		}
+
 		return '';
+	}
+
+	/**
+	 * Core blocks mapped to the part they belong to.
+	 *
+	 * @return array<string,string>
+	 */
+	private function block_map() {
+		return array(
+			'core/post-title'            => 'title',
+			'core/post-featured-image'   => 'image',
+			'core/post-date'             => 'meta',
+			'core/post-author'           => 'meta',
+			'core/post-author-name'      => 'meta',
+			'core/post-author-biography' => 'meta',
+			'core/avatar'                => 'meta',
+		);
+	}
+
+	/**
+	 * Cleans up a group once its date or author blocks are gone.
+	 *
+	 * Block themes often put a short separator or label next to the date
+	 * and author, such as a dot or the word "by". Left alone, those would
+	 * sit on the page with nothing beside them. This removes the ones at
+	 * the edge of the group that were next to a hidden block, and drops
+	 * the group if nothing is left in it.
+	 *
+	 * @param string $content Rendered group.
+	 * @param array  $block   Parsed group block.
+	 * @return string
+	 */
+	private function tidy_group( $content, $block ) {
+		$map      = $this->block_map();
+		$children = array();
+
+		foreach ( (array) ( $block['innerBlocks'] ?? array() ) as $inner ) {
+			if ( empty( $inner['blockName'] ) ) {
+				continue;
+			}
+			if ( isset( $map[ $inner['blockName'] ] ) && 'meta' === $map[ $inner['blockName'] ] ) {
+				$children[] = 'hidden';
+			} elseif ( 'core/paragraph' === $inner['blockName'] ) {
+				$children[] = 'text';
+			} else {
+				$children[] = 'other';
+			}
+		}
+
+		if ( ! in_array( 'hidden', $children, true ) ) {
+			return $content;
+		}
+
+		$leading  = $this->edge_run( $children );
+		$trailing = in_array( 'other', $children, true ) ? $this->edge_run( array_reverse( $children ) ) : 0;
+		$label    = '<p\b[^>]*>[^<]{0,16}<\/p>';
+
+		for ( $i = 0; $i < $leading; $i++ ) {
+			$content = preg_replace( '/^(\s*<[a-z0-9]+\b[^>]*>)\s*' . $label . '/i', '$1', $content, 1, $count );
+			if ( ! $count ) {
+				break;
+			}
+		}
+
+		for ( $i = 0; $i < $trailing; $i++ ) {
+			$content = preg_replace( '/' . $label . '\s*(<\/[a-z0-9]+>\s*)$/i', '$1', $content, 1, $count );
+			if ( ! $count ) {
+				break;
+			}
+		}
+
+		if ( preg_match( '/^\s*<([a-z0-9]+)\b[^>]*>\s*<\/\1>\s*$/i', (string) $content ) ) {
+			return '';
+		}
+
+		return (string) $content;
+	}
+
+	/**
+	 * Counts the short text blocks at the start of a list of children that
+	 * sit in an unbroken run with at least one hidden block.
+	 *
+	 * @param string[] $children Each child as hidden, text or other.
+	 * @return int
+	 */
+	private function edge_run( $children ) {
+		$text   = 0;
+		$hidden = false;
+
+		foreach ( $children as $child ) {
+			if ( 'other' === $child ) {
+				break;
+			}
+			if ( 'hidden' === $child ) {
+				$hidden = true;
+			} else {
+				++$text;
+			}
+		}
+
+		return $hidden ? $text : 0;
 	}
 
 	/**
@@ -229,6 +333,8 @@ class Tuckaway_Frontend {
 				'h1.post-title',
 				'h1.wp-block-post-title',
 				'.page-header-title',
+				// A header left with nothing but the emptied title.
+				'.post-' . $id . ' .entry-header:not(:has(> *:not(h1)))',
 			);
 			$rules[]   = $this->rule( 'title', $selectors, $extra['title'] );
 		}
