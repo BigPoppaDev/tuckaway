@@ -177,6 +177,13 @@ class Tuckaway_Frontend {
 			return $content;
 		}
 
+		$name = $block['blockName'];
+
+		// Groups carry no post context, so they are judged by what is left in them.
+		if ( 'core/group' === $name ) {
+			return $this->flags['meta'] ? $this->tidy_group( $content, $block ) : $content;
+		}
+
 		// Blocks inside a comment belong to the comment, not the post.
 		if ( isset( $instance->context['commentId'] ) ) {
 			return $content;
@@ -185,12 +192,6 @@ class Tuckaway_Frontend {
 		$context_id = isset( $instance->context['postId'] ) ? (int) $instance->context['postId'] : 0;
 		if ( $context_id !== $this->post_id ) {
 			return $content;
-		}
-
-		$name = $block['blockName'];
-
-		if ( 'core/group' === $name ) {
-			return $this->flags['meta'] ? $this->tidy_group( $content, $block ) : $content;
 		}
 
 		$map = $this->block_map();
@@ -252,9 +253,15 @@ class Tuckaway_Frontend {
 			return $content;
 		}
 
+		// If a date or author block is still in the output, it belongs to
+		// another post or a comment and was not hidden. Leave the group alone.
+		if ( preg_match( '/wp-block-(post-date|post-author|avatar)/', (string) $content ) ) {
+			return $content;
+		}
+
 		$leading  = $this->edge_run( $children );
 		$trailing = in_array( 'other', $children, true ) ? $this->edge_run( array_reverse( $children ) ) : 0;
-		$label    = '<p\b[^>]*>[^<]{0,16}<\/p>';
+		$label    = '<p\b[^>]*>[^<]{0,24}<\/p>';
 
 		for ( $i = 0; $i < $leading; $i++ ) {
 			$content = preg_replace( '/^(\s*<[a-z0-9]+\b[^>]*>)\s*' . $label . '/i', '$1', $content, 1, $count );
