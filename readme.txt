@@ -79,6 +79,12 @@ Yes, on any public post type. Developers can change the list with the `tuckaway_
 
 Deactivating keeps your settings. Deleting the plugin removes them.
 
+== Screenshots ==
+
+1. The Tuckaway box in the editor sidebar.
+2. Tools > Tuckaway: copy settings from an older plugin, or add extra selectors for your theme.
+3. The Pages list shows what is hidden on each page.
+
 == Changelog ==
 
 = 1.0.0 =

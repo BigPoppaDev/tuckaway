@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1544 500" width="1544" height="500">
+<rect width="1544" height="500" fill="#1f5f6b"/>
+<rect x="0" y="0" width="520" height="500" fill="#18505a"/>
+<g transform="translate(124,74) scale(2)">
+  <rect x="0" y="0" width="160" height="176" rx="16" fill="#ffffff"/>
+  <rect x="22" y="26" width="116" height="22" rx="6" fill="none" stroke="#1f5f6b" stroke-width="4" stroke-dasharray="9 7" opacity="0.55"/>
+  <rect x="22" y="66" width="116" height="52" rx="6" fill="#f2b84b"/>
+  <rect x="22" y="134" width="116" height="9" rx="4.5" fill="#1f5f6b"/>
+  <rect x="22" y="151" width="78" height="9" rx="4.5" fill="#1f5f6b" opacity="0.6"/>
+</g>
+<text x="600" y="232" font-family="Inter" font-weight="800" font-size="112" fill="#ffffff" letter-spacing="-2">Tuckaway</text>
+<text x="604" y="310" font-family="Inter" font-weight="500" font-size="40" fill="#e3f1f3">Hide the title, featured image,</text>
+<text x="604" y="364" font-family="Inter" font-weight="500" font-size="40" fill="#e3f1f3">or author and date. One page at a time.</text>
+</svg>
