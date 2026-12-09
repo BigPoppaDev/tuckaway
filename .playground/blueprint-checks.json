@@ -1,0 +1,92 @@
+{
+  "$schema": "https://playground.wordpress.net/blueprint-schema.json",
+  "landingPage": "/?name=hidden-post&tt=generatepress&tuckreport=1",
+  "preferredVersions": {
+    "php": "8.3",
+    "wp": "latest"
+  },
+  "features": {
+    "networking": true
+  },
+  "login": true,
+  "steps": [
+    {
+      "step": "defineWpConfigConsts",
+      "consts": {
+        "WP_DEBUG": true,
+        "WP_DEBUG_LOG": true,
+        "WP_DEBUG_DISPLAY": false
+      }
+    },
+    {
+      "step": "installPlugin",
+      "pluginData": {
+        "resource": "zip",
+        "inner": {
+          "resource": "git:directory",
+          "url": "https://github.com/BigPoppaDev/tuckaway",
+          "ref": "main"
+        }
+      },
+      "options": {
+        "activate": true,
+        "targetFolderName": "tuckaway"
+      }
+    },
+    {
+      "step": "rmdir",
+      "path": "/wordpress/wp-content/plugins/tuckaway/.playground"
+    },
+    {
+      "step": "rm",
+      "path": "/wordpress/wp-content/plugins/tuckaway/.gitattributes"
+    },
+    {
+      "step": "mkdir",
+      "path": "/wordpress/wp-content/mu-plugins"
+    },
+    {
+      "step": "writeFile",
+      "path": "/wordpress/wp-content/mu-plugins/tuck-test-helper.php",
+      "data": "<?php\n// Test helpers for the Playground checks site. Not part of the plugin.\nif ( isset( $_GET['tt'] ) ) {\n\t$tt = preg_replace( '/[^a-z0-9\\-]/', '', (string) $_GET['tt'] );\n\tif ( $tt && is_dir( WP_CONTENT_DIR . '/themes/' . $tt ) ) {\n\t\tadd_filter( 'pre_option_stylesheet', static function () use ( $tt ) { return $tt; } );\n\t\tadd_filter( 'pre_option_template', static function () use ( $tt ) { return $tt; } );\n\t}\n}\n// ?tuckuninstall=1 (admins only) runs the plugin's uninstall routine.\nadd_action( 'init', static function () {\n\tif ( isset( $_GET['tuckuninstall'] ) && current_user_can( 'delete_plugins' ) ) {\n\t\trequire_once ABSPATH . 'wp-admin/includes/plugin.php';\n\t\tdeactivate_plugins( 'tuckaway/tuckaway.php' );\n\t\tuninstall_plugin( 'tuckaway/tuckaway.php' );\n\t}\n}, 1 );\n// ?tuckreport=1 adds a banner with facts read from the page source.\nadd_action( 'template_redirect', static function () {\n\tif ( ! isset( $_GET['tuckreport'] ) ) { return; }\n\tob_start( static function ( $html ) {\n\t\tglobal $wpdb;\n\t\t$body  = stristr( $html, '<body' );\n\t\t$og    = preg_match( '/property=[\"\\']og:image[\"\\']/', $html ) ? 'YES' : 'NO';\n\t\t$h1    = preg_match_all( '/<h1[\\s>]/i', (string) $body );\n\t\t$img   = substr_count( (string) $body, 'tuck-test' );\n\t\t$meta  = (int) $wpdb->get_var( \"SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key LIKE '\\_tuckaway\\_%'\" );\n\t\t$opt   = get_option( 'tuckaway_selectors', null ) === null ? 'none' : 'set';\n\t\t$log   = file_exists( WP_CONTENT_DIR . '/debug.log' ) ? substr_count( (string) file_get_contents( WP_CONTENT_DIR . '/debug.log' ), 'tuckaway' ) : 0;\n\t\t$box   = '<div style=\"position:fixed;top:60px;left:10px;z-index:999999;background:#ff0;color:#000;font:18px monospace;padding:10px;border:2px solid #000\">TUCKREPORT og_image=' . $og . ' h1_count=' . $h1 . ' body_image_refs=' . $img . ' tuckaway_meta_rows=' . $meta . ' option=' . $opt . ' log_mentions=' . $log . '</div>';\n\t\treturn str_ireplace( '</body>', $box . '</body>', $html );\n\t} );\n}, 0 );\n"
+    },
+    {
+      "step": "installTheme",
+      "themeData": {
+        "resource": "wordpress.org/themes",
+        "slug": "generatepress"
+      },
+      "options": {
+        "activate": false
+      }
+    },
+    {
+      "step": "installPlugin",
+      "pluginData": {
+        "resource": "wordpress.org/plugins",
+        "slug": "plugin-check"
+      },
+      "options": {
+        "activate": true
+      }
+    },
+    {
+      "step": "installPlugin",
+      "pluginData": {
+        "resource": "wordpress.org/plugins",
+        "slug": "wordpress-seo"
+      },
+      "options": {
+        "activate": true
+      }
+    },
+    {
+      "step": "runPHP",
+      "code": "<?php\nrequire_once '/wordpress/wp-load.php';\nrequire_once ABSPATH . 'wp-admin/includes/image.php';\n$up = wp_upload_dir();\n$file = $up['path'] . '/tuck-test.png';\nif ( function_exists( 'imagecreatetruecolor' ) ) { $im = imagecreatetruecolor( 1200, 600 ); imagefill( $im, 0, 0, imagecolorallocate( $im, 200, 60, 60 ) ); imagepng( $im, $file ); }\nelse { file_put_contents( $file, base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' ) ); }\n$att = wp_insert_attachment( array( 'post_mime_type' => 'image/png', 'post_title' => 'TUCKIMAGE', 'post_status' => 'inherit' ), $file );\nwp_update_attachment_metadata( $att, wp_generate_attachment_metadata( $att, $file ) );\nupdate_post_meta( $att, '_wp_attachment_image_alt', 'TUCKIMAGE' );\nwp_update_user( array( 'ID' => 1, 'display_name' => 'TUCKAUTHOR' ) );\n$rows = array( array( 'hidden-post', 'TUCKHIDDEN Post', 1, 'post' ), array( 'normal-post', 'TUCKNORMAL Post', 0, 'post' ), array( 'hidden-page', 'TUCKHIDDEN Page', 1, 'page' ) );\nforeach ( $rows as $d ) {\n\t$id = wp_insert_post( array( 'post_type' => $d[3], 'post_name' => $d[0], 'post_title' => $d[1], 'post_status' => 'publish', 'post_author' => 1, 'post_content' => '<!-- wp:paragraph --><p>BODYMARK ' . $d[0] . '</p><!-- /wp:paragraph -->' ) );\n\tset_post_thumbnail( $id, $att );\n\tif ( $d[2] ) { foreach ( array( '_tuckaway_hide_title', '_tuckaway_hide_image', '_tuckaway_hide_meta' ) as $k ) { update_post_meta( $id, $k, 1 ); } }\n}\n"
+    },
+    {
+      "step": "runPHP",
+      "code": "<?php\nrequire_once '/wordpress/wp-load.php';\n$rows = array( array( 'old-a', 'wptr_hide_title', '1' ), array( 'old-b', 'wptr_hide_title', '1' ), array( 'old-c', 'wptr_hide_title', '0' ), array( 'old-d', 'dojodigital_toggle_title', 'on' ), array( 'old-e', '_hide_featured', '1' ), array( 'old-f', '_hide_featured', '2' ) );\nforeach ( $rows as $d ) {\n\t$id = wp_insert_post( array( 'post_type' => 'page', 'post_name' => $d[0], 'post_title' => 'OLDPLUGIN ' . $d[0], 'post_status' => 'publish', 'post_author' => 1, 'post_content' => '<!-- wp:paragraph --><p>old</p><!-- /wp:paragraph -->' ) );\n\tupdate_post_meta( $id, $d[1], $d[2] );\n}\n"
+    }
+  ]
+}
