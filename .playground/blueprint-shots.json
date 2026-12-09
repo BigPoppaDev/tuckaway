@@ -1,0 +1,33 @@
+{
+ "$schema": "https://playground.wordpress.net/blueprint-schema.json",
+ "landingPage": "/wp-admin/edit.php?post_type=page",
+ "preferredVersions": {
+  "php": "8.3",
+  "wp": "latest"
+ },
+ "features": {
+  "networking": true
+ },
+ "login": true,
+ "steps": [
+  {
+   "step": "installPlugin",
+   "pluginData": {
+    "resource": "zip",
+    "inner": {
+     "resource": "git:directory",
+     "url": "https://github.com/BigPoppaDev/tuckaway",
+     "ref": "main"
+    }
+   },
+   "options": {
+    "activate": true,
+    "targetFolderName": "tuckaway"
+   }
+  },
+  {
+   "step": "runPHP",
+   "code": "<?php\nrequire_once '/wordpress/wp-load.php';\nrequire_once ABSPATH . 'wp-admin/includes/image.php';\nglobal $wpdb;\n$up = wp_upload_dir();\n$file = $up['path'] . '/storefront.png';\n$im = imagecreatetruecolor( 1200, 600 );\nfor ( $y = 0; $y < 600; $y++ ) { $c = imagecolorallocate( $im, 24 + (int) ( $y / 12 ), 92 + (int) ( $y / 10 ), 104 + (int) ( $y / 8 ) ); imageline( $im, 0, $y, 1200, $y, $c ); }\nimagepng( $im, $file );\n$att = wp_insert_attachment( array( 'post_mime_type' => 'image/png', 'post_title' => 'Header photo', 'post_status' => 'inherit' ), $file );\nwp_update_attachment_metadata( $att, wp_generate_attachment_metadata( $att, $file ) );\nwp_update_user( array( 'ID' => 1, 'display_name' => 'Site Editor' ) );\nupdate_option( 'blogname', 'Example Site' );\nupdate_user_meta( 1, $wpdb->get_blog_prefix() . 'persisted_preferences', array( 'core/edit-post' => array( 'welcomeGuide' => false ), 'core' => array( 'enableChoosePatternModal' => false ), '_modified' => gmdate( 'c' ) ) );\n$id = wp_insert_post( array( 'post_type' => 'page', 'post_name' => 'welcome', 'post_title' => 'Welcome', 'post_status' => 'publish', 'post_author' => 1, 'post_content' => '<!-- wp:heading --><h2 class=\"wp-block-heading\">Fresh bread, every morning</h2><!-- /wp:heading --><!-- wp:paragraph --><p>This page has its own headline, so the page title is tucked away.</p><!-- /wp:paragraph -->' ) );\nset_post_thumbnail( $id, $att );\nupdate_post_meta( $id, '_tuckaway_hide_title', 1 );\n$old = array( array( 'About us', 'wptr_hide_title', '1' ), array( 'Contact', 'wptr_hide_title', '1' ), array( 'Our story', 'dojodigital_toggle_title', 'on' ), array( 'Opening hours', '_hide_featured', '1' ) );\nforeach ( $old as $o ) { $p = wp_insert_post( array( 'post_type' => 'page', 'post_title' => $o[0], 'post_status' => 'publish', 'post_author' => 1, 'post_content' => '' ) ); update_post_meta( $p, $o[1], $o[2] ); }\nfile_put_contents( '/wordpress/wp-content/welcome-id.txt', (string) $id );\n"
+  }
+ ]
+}
