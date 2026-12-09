@@ -261,20 +261,20 @@ class Tuckaway_Frontend {
 
 		$leading  = $this->edge_run( $children );
 		$trailing = in_array( 'other', $children, true ) ? $this->edge_run( array_reverse( $children ) ) : 0;
-		$label    = '<p\b[^>]*>[^<]{0,24}<\/p>';
-
 		for ( $i = 0; $i < $leading; $i++ ) {
-			$content = preg_replace( '/^(\s*<[a-z0-9]+\b[^>]*>)\s*' . $label . '/i', '$1', $content, 1, $count );
-			if ( ! $count ) {
+			$next = $this->strip_label( (string) $content, '/^(\s*<[a-z0-9]+\b[^>]*>)\s*(<p\b[^>]*>(?:(?!<\/p>).){0,300}<\/p>)/is', '$1' );
+			if ( null === $next ) {
 				break;
 			}
+			$content = $next;
 		}
 
 		for ( $i = 0; $i < $trailing; $i++ ) {
-			$content = preg_replace( '/' . $label . '\s*(<\/[a-z0-9]+>\s*)$/i', '$1', $content, 1, $count );
-			if ( ! $count ) {
+			$next = $this->strip_label( (string) $content, '/(<p\b[^>]*>(?:(?!<\/p>).){0,300}<\/p>)\s*(<\/[a-z0-9]+>\s*)$/is', '$2' );
+			if ( null === $next ) {
 				break;
 			}
+			$content = $next;
 		}
 
 		if ( preg_match( '/^\s*<([a-z0-9]+)\b[^>]*>\s*<\/\1>\s*$/i', (string) $content ) ) {
@@ -282,6 +282,33 @@ class Tuckaway_Frontend {
 		}
 
 		return (string) $content;
+	}
+
+	/**
+	 * Removes one short paragraph at the edge of a group.
+	 *
+	 * Only a paragraph whose visible text is a few characters long counts,
+	 * so real sentences are never touched.
+	 *
+	 * @param string $content Rendered group.
+	 * @param string $pattern Pattern with the paragraph and the part to keep.
+	 * @param string $keep    Which capture to keep, as $1 or $2.
+	 * @return string|null New content, or null when nothing was removed.
+	 */
+	private function strip_label( $content, $pattern, $keep ) {
+		if ( ! preg_match( $pattern, $content, $match ) ) {
+			return null;
+		}
+
+		$paragraph = '$1' === $keep ? $match[2] : $match[1];
+		$text      = trim( html_entity_decode( wp_strip_all_tags( $paragraph ), ENT_QUOTES, 'UTF-8' ) );
+		$length    = function_exists( 'mb_strlen' ) ? mb_strlen( $text ) : strlen( $text );
+		if ( $length > 24 ) {
+			return null;
+		}
+
+		$kept = '$1' === $keep ? $match[1] : $match[2];
+		return str_replace( $match[0], $kept, $content );
 	}
 
 	/**
